@@ -4,19 +4,19 @@
    VERSION 与 index.html 的 ?v 同步递升（教训：勿加 ignoreSearch 把页面钉死旧版；
    SW 预存键必须与页面请求键（含 ?v=）逐字对齐——差一个 query 即严格键不中） */
 
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL = `mhj-${VERSION}-shell`;
 const TEXTS = `mhj-${VERSION}-texts`;
 
 const SHELL_FILES = [
   "./", "./index.html", "./manifest.json",
-  "./css/main.css?v=4",
-  "./vendor/leaflet.js", "./vendor/leaflet.css?v=4",
-  "./data/site_data.js?v=4", "./data/stats.js?v=4",
+  "./css/main.css?v=5",
+  "./vendor/leaflet.js", "./vendor/leaflet.css?v=5",
+  "./data/site_data.js?v=5", "./data/stats.js?v=5",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
-  "./js/config.js?v=4", "./js/map.js?v=4", "./js/rail.js?v=4",
-  "./js/reader.js?v=4", "./js/search.js?v=4", "./js/suishi.js?v=4",
-  "./js/stats.js?v=4", "./js/bookmarks.js?v=4", "./js/export.js?v=4", "./js/app.js?v=4",
+  "./js/config.js?v=5", "./js/map.js?v=5", "./js/rail.js?v=5",
+  "./js/reader.js?v=5", "./js/search.js?v=5", "./js/suishi.js?v=5",
+  "./js/stats.js?v=5", "./js/bookmarks.js?v=5", "./js/export.js?v=5", "./js/app.js?v=5",
 ];
 
 self.addEventListener("install", e => {

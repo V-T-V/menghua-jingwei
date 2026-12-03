@@ -50,7 +50,8 @@ const MHMAP = (() => {
     };
     const railRight = Math.min(Math.max(0, edge("#rail", "right")), window.innerWidth * .3);
     const top = Math.max(edge("#modes", "bottom"), edge("#searchwrap", "bottom"), 0);
-    const bottom = Math.max(0, window.innerHeight - edge("#fbar", "top"));
+    const fbarTop = edge("#fbar", "top");
+    const bottom = fbarTop > 0 ? Math.max(0, window.innerHeight - fbarTop) : 0;   // 无底栏（断言页简化 DOM）即 0，否则底边距=整屏高、可用高度为负
     /* 左侧多留 24px：宽度受限时最西的点贴着栏缘，其上方居中的寺名/地名会被栏压掉半截 */
     return { paddingTopLeft: [railRight + 24, top + 6], paddingBottomRight: [8, bottom + 6] };
   }
