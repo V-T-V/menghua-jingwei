@@ -33,7 +33,12 @@ const MHMAP = (() => {
     renderPlaces();
     /* 用户尚未动图时，窗口尺寸变化（含移动端转屏）重新取景；动过则尊重用户 */
     map.on("zoomstart movestart", () => { if (!fitting) userMoved = true; });
-    map.on("zoomend", declutterLabels);
+    /* 避让在移动结束后跑（缩放结束必伴随 moveend）：遮挡集含已开面板与随视图移动的标签边线，平移后也会变 */
+    map.on("moveend", declutterLabels);
+    /* 面板开合不触发 moveend，但它是遮挡物——class 一变（滑入 .28s 后）重排一次 */
+    const pn0 = document.getElementById("panel");
+    if (pn0) new MutationObserver(() => setTimeout(declutterLabels, 320))
+      .observe(pn0, { attributes: true, attributeFilter: ["class"] });
     map.on("resize", () => {
       if (userMoved || !map) return;
       clearTimeout(resizeTimer);
@@ -54,6 +59,36 @@ const MHMAP = (() => {
     const bottom = fbarTop > 0 ? Math.max(0, window.innerHeight - fbarTop) : 0;   // 无底栏（断言页简化 DOM）即 0，否则底边距=整屏高、可用高度为负
     /* 左侧多留 24px：宽度受限时最西的点贴着栏缘，其上方居中的寺名/地名会被栏压掉半截 */
     return { paddingTopLeft: [railRight + 24, top + 6], paddingBottomRight: [8, bottom + 6] };
+  }
+
+  /* 面板遮挡下的可视留白（旗舰站 viewInsets 同构——建站时未抄全，此前点目标一律按整窗居中：
+     面板开着时目标挤在可视地图区右侧，离面板左缘只有百余像素）。
+     open：true = 随后必开面板（本站点飞行无不如此——openPlace / openGate / openRiver 皆先飞后开面板）。
+     面板按布局盒量（offsetLeft / offsetTop），不受滑入动画进度影响。
+     窄屏面板若在底部成抽屉（计算样式 top:auto）→ 让下；否则是右侧卷宗 → 让右。留白合计过半时按比例收，保住取景面积。 */
+  function viewInsets(open) {
+    const sz = map.getSize(), ins = { l: 24, t: 92, r: 12, b: 50 };
+    const rr = document.getElementById("rail");
+    if (rr && rr.getBoundingClientRect().width > 0) ins.l = Math.max(ins.l, rr.getBoundingClientRect().right + 24);
+    const pn = document.getElementById("panel");
+    /* 显示与否看 getClientRects（display:none 即 0）——fixed 定位的元素 offsetParent 恒为 null，拿它判断会把面板整段跳过 */
+    if (pn && pn.getClientRects().length && (open === true || pn.classList.contains("open"))){
+      if (getComputedStyle(pn).top === "auto") ins.b = Math.max(ins.b, sz.y - pn.offsetTop + 12);
+      else ins.r = Math.max(ins.r, sz.x - pn.offsetLeft + 12);
+    }
+    if (ins.l + ins.r > sz.x * .58){ const k = sz.x * .58 / (ins.l + ins.r); ins.l *= k; ins.r *= k; }
+    if (ins.t + ins.b > sz.y * .6){ const k = sz.y * .6 / (ins.t + ins.b); ins.t *= k; ins.b *= k; }
+    return ins;
+  }
+
+  /* 点目标飞行：视心 = 目标 + (r−l)/2, (b−t)/2，目标即落在未被遮挡区的中心。
+     按飞行将用的缩放级投影——缩放吸附后的级别才算数（否则偏移差一个 2^Δ 倍） */
+  function flyFocus(pos, zoom, opts) {
+    const i = viewInsets(true), s = map.options.zoomSnap;
+    const z = s ? Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), Math.round(zoom / s) * s)) : zoom;
+    const p = map.project(ll(pos), z);
+    p.x += (i.r - i.l) / 2; p.y += (i.b - i.t) / 2;
+    map.flyTo(map.unproject(p, z), zoom, opts);
   }
 
   /* 全城实界：外城 ∪ 街市点（虹桥在东墙外、金明池/琼林苑在西墙外；范围出自数据，不手填坐标） */
@@ -85,6 +120,12 @@ const MHMAP = (() => {
     const els = Array.from(mc.querySelectorAll(
       ".gatesym, .jielab, .citylab, .riverlab, .axislab, .guolab, .pooletlab"));
     els.forEach(e => { e.style.display = ""; });
+    /* 界面遮挡物（左栏/页签/检索框/底栏/图例/循读栏/已开面板）：标签被遮住大半（面积 >35%）才整条隐去，
+       只缺一角的留着——墙名压着面板边线时仍可读；原先界面不算遮挡，锚点落在边线附近的标签被切掉半截 */
+    const obst = ["#rail", "#modes", "#searchwrap", "#fbar", "#layerbox", "#readerbar:not(.hidden)", "#panel.open"]
+      .map(s => document.querySelector(s))
+      .filter(e => e && e.getBoundingClientRect().width > 0)
+      .map(e => e.getBoundingClientRect());
     const placed = [];
     els.map(e => ({ e, p: pri(e), r: e.getBoundingClientRect() }))
       .filter(o => o.r.width > 0)
@@ -93,7 +134,12 @@ const MHMAP = (() => {
         const r = o.r, g = 2;
         const hit = placed.some(p => r.left < p.right + g && r.right > p.left - g
                                      && r.top < p.bottom + g && r.bottom > p.top - g);
-        if (hit) o.e.style.display = "none";
+        const buried = obst.some(p => {
+          const w = Math.min(r.right, p.right) - Math.max(r.left, p.left);
+          const h = Math.min(r.bottom, p.bottom) - Math.max(r.top, p.top);
+          return w > 0 && h > 0 && w * h > r.width * r.height * .35;
+        });
+        if (hit || buried) o.e.style.display = "none";
         else placed.push(r);
       });
   }
@@ -221,7 +267,7 @@ const MHMAP = (() => {
     renderPlaces();
     const p = MHZ.places.find(x => x.id === id);
     if (p && opt.fly !== false && map) {
-      map.flyTo(ll(p.pos), Math.max(map.getZoom(), -0.5), { duration: .9 });
+      flyFocus(p.pos, Math.max(map.getZoom(), -0.5), { duration: .9 });
     }
     focusRing(p);
   }
@@ -243,14 +289,15 @@ const MHMAP = (() => {
 
   function flyTo(pos, zoom) {
     if (!map) return;
-    map.flyTo(ll(pos), zoom != null ? zoom : Math.max(map.getZoom(), -0.5), { duration: .9 });
+    flyFocus(pos, zoom != null ? zoom : Math.max(map.getZoom(), -0.5), { duration: .9 });
   }
 
   function fitAll() {
     if (!map) return;
-    /* 全图 = 外城 + 四河出城段；同样避开界面遮挡区 */
+    /* 全图 = 外城 + 四河出城段；同样避开界面遮挡区（含已开的面板） */
+    const i = viewInsets();
     map.fitBounds(L.latLngBounds(ll([-2300, -1000]), ll([10100, 5000])),
-      Object.assign({ animate: true, duration: .8 }, uiInsets()));
+      { animate: true, duration: .8, paddingTopLeft: [i.l, i.t], paddingBottomRight: [i.r, i.b] });
   }
 
   function home() {
