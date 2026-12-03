@@ -76,7 +76,7 @@ body{
 #modes span{pointer-events:auto;align-self:center;color:var(--ink-faint);font-size:11px}
 
 /* ── 检索 ───────────────────────────────────────── */
-#searchwrap{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:21;width:min(520px,84vw)}
+#searchwrap{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:24;width:min(520px,84vw)}
 #search{width:100%;font-family:inherit;font-size:13px;letter-spacing:1px;color:var(--ink);
   background:rgba(245,242,228,.95);border:1px solid var(--line);padding:8px 12px;outline:none}
 #search:focus{border-color:var(--gold)}
@@ -130,15 +130,17 @@ body{
 .lrow.on .sw{box-shadow:0 0 0 1px rgba(126,43,31,.35)}
 
 /* ── 右幅面板 ───────────────────────────────────── */
-#panel{position:fixed;top:0;right:0;bottom:44px;width:min(600px,94vw);z-index:23;display:flex;flex-direction:column;
+/* 面板从顶栏（页签 0–50 + 检索框 52–85）下方开始：通栏到顶时一开面板就压掉「计量/关于」页签与半截检索框
+   （v2 主会话亲验缺陷；与旗舰站方舆「面板 top:96px」同一口径） */
+#panel{position:fixed;top:92px;right:0;bottom:44px;width:min(600px,94vw);z-index:23;display:flex;flex-direction:column;
   background:linear-gradient(180deg,rgba(248,245,233,.98),rgba(242,238,221,.98));
   border-left:1px solid var(--line);box-shadow:-6px 0 24px rgba(60,50,35,.16);
   transform:translateX(105%);transition:transform .28s}
 #panel.open{transform:none}
-#pclose{position:absolute;top:64px;right:10px;z-index:2;font-family:inherit;cursor:pointer;font-size:13px;
+#pclose{position:absolute;top:12px;right:10px;z-index:2;font-family:inherit;cursor:pointer;font-size:13px;
   color:var(--ink-faint);background:none;border:1px solid var(--line);padding:2px 8px}
 #pclose:hover{color:var(--cinnabar)}
-.vtitle{padding:58px 20px 12px;border-bottom:2px solid var(--cinnabar-d);display:flex;align-items:center;gap:12px}
+.vtitle{padding:14px 20px 12px;border-bottom:2px solid var(--cinnabar-d);display:flex;align-items:center;gap:12px}
 .vname{font-size:28px;letter-spacing:6px;color:var(--ink)}
 .vseal{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;
   font-size:13px;letter-spacing:1px;color:#f6f3e6;background:var(--cinnabar-d);

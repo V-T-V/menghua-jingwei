@@ -13,7 +13,7 @@ const MHREADER = (() => {
     if (ensureSections._p) return ensureSections._p;
     ensureSections._p = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "data/sections.js?v=2";
+      s.src = "data/sections.js?v=3";
       s.onload = ok;
       s.onerror = () => bad(new Error("sections.js 加载失败"));
       document.head.appendChild(s);
@@ -40,7 +40,7 @@ const MHREADER = (() => {
     document.getElementById("readerbar").classList.remove("hidden");
     const sel = document.getElementById("rjvol");
     if (sel) sel.value = String(vol);
-    gotoBlock(focusId || firstBlockId(vol), true);
+    gotoBlock(focusId || firstBlockId(vol), "auto");
     writeHash(focusId || firstBlockId(vol));
   }
 
@@ -118,14 +118,17 @@ const MHREADER = (() => {
     host.onscroll = onScroll;
   }
 
-  /* ── 锚导航 + 地图跟随 ── */
+  /* ── 锚导航 + 地图跟随 ──
+     scroll：true=用户翻块（平滑滚动）｜"auto"=打开卷/深链定位（即时到位）。
+     打开即平滑的话，滚动跟随会在途中逐块改写「当前块」并对途经街市逐个 flyTo——地图乱飞，
+     且目标块迟迟不是当前块（v3 主会话亲验：assert_reader「当前块 v2-04 = v2-05」稳定失败） */
   function gotoBlock(id, scroll = true) {
     const host = pbody();
     const el = host.querySelector(`.entry[data-id="${id}"]`);
     if (!el) return;
     curId = id;
     host.querySelectorAll(".entry").forEach(x => x.classList.toggle("cur", x.dataset.id === id));
-    if (scroll) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (scroll) el.scrollIntoView({ block: "start", behavior: scroll === "auto" ? "auto" : "smooth" });
     const p = MHZ.places.find(x => x.jie === id);
     MHRAIL.highlightBlock(id);
     if (p) {
@@ -164,10 +167,12 @@ const MHREADER = (() => {
     timer = setTimeout(() => {
       timer = null;
       const host = pbody();
-      const top = host.scrollTop + 80;
+      /* 位置一律对滚动容器量：entry.offsetTop 的 offsetParent 是整个面板（混入 115px 面板头），
+         与 scrollTop 相比恒差一头——目标块永远被上一块顶掉、地址栏被改写成上一块的深链（v3 亲验） */
+      const base = host.getBoundingClientRect().top;
       const els = [...host.querySelectorAll(".entry")];
       let best = 0;
-      els.forEach((e, k) => { if (e.offsetTop <= top) best = k; });
+      els.forEach((e, k) => { if (e.getBoundingClientRect().top - base <= 80) best = k; });
       const id = els[best] && els[best].dataset.id;
       if (id && id !== curId) {
         curId = id;

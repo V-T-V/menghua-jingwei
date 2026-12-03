@@ -20,7 +20,8 @@ const MHMAP = (() => {
       minZoom: MH_CONF.minZoom, maxZoom: MH_CONF.maxZoom,
       zoomSnap: 0.25, zoomDelta: 0.5,
       center: ll(MH_CONF.homeView.center), zoom: MH_CONF.homeView.zoom,
-      maxBounds: L.latLngBounds(ll([-3200, -1700]), ll([10600, 5400])),
+      /* maxBounds 须大于最小级别下的整幅视窗（1440×900 @-3.5 ≈ 16.3×10.2km），否则取景被拉偏 */
+      maxBounds: L.latLngBounds(ll([-3600, -3300]), ll([12000, 8100])),
       maxBoundsViscosity: .7,
     });
     ["wall", "gate", "river", "place", "focus"].forEach(k => {
@@ -30,6 +31,70 @@ const MHMAP = (() => {
     renderGates();
     renderRivers();
     renderPlaces();
+    /* 用户尚未动图时，窗口尺寸变化（含移动端转屏）重新取景；动过则尊重用户 */
+    map.on("zoomstart movestart", () => { if (!fitting) userMoved = true; });
+    map.on("zoomend", declutterLabels);
+    map.on("resize", () => {
+      if (userMoved || !map) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => fitHome(false), 160);
+    });
+    fitHome(false);
+  }
+
+  /* 界面遮挡区 → fitBounds 内边距：地图通栏 fixed，左栏/顶栏/底栏压在上面，取景须避开（按实际 DOM 量，不手填） */
+  function uiInsets() {
+    const edge = (sel, k) => {
+      const e = document.querySelector(sel);
+      return e ? Math.round(e.getBoundingClientRect()[k]) : 0;
+    };
+    const railRight = Math.min(Math.max(0, edge("#rail", "right")), window.innerWidth * .3);
+    const top = Math.max(edge("#modes", "bottom"), edge("#searchwrap", "bottom"), 0);
+    const bottom = Math.max(0, window.innerHeight - edge("#fbar", "top"));
+    /* 左侧多留 24px：宽度受限时最西的点贴着栏缘，其上方居中的寺名/地名会被栏压掉半截 */
+    return { paddingTopLeft: [railRight + 24, top + 6], paddingBottomRight: [8, bottom + 6] };
+  }
+
+  /* 全城实界：外城 ∪ 街市点（虹桥在东墙外、金明池/琼林苑在西墙外；范围出自数据，不手填坐标） */
+  function cityContentBounds() {
+    return L.latLngBounds(MHZ.city.waicheng.concat(MHZ.places.map(p => p.pos)).map(ll));
+  }
+
+  let homeView = null, userMoved = false, fitting = false, resizeTimer = 0;
+  function fitHome(animate) {
+    if (!map) return;
+    fitting = true;
+    try {
+      map.fitBounds(cityContentBounds(), Object.assign({ animate: !!animate, duration: .8 }, uiInsets()));
+      homeView = { center: map.getCenter(), zoom: map.getZoom() };
+    } finally {
+      fitting = false;
+    }
+  }
+
+  /* ── 标签避让：按优先级贪心放置，与已放者相交即隐藏（缩放结束后跑一次） ──
+     优先级：城名/水名/主城门（常显）> 选中街市 > 街市名 > 次要门（角门子等）。
+     全城取景后大内三门（左掖/宣德/右掖）相距仅 47px、旧城东北街市点成簇，不避让即互压 */
+  function declutterLabels() {
+    if (!map) return;
+    const mc = map.getContainer();
+    const pri = e => e.classList.contains("hl") ? 1
+      : e.classList.contains("jielab") ? 2
+      : e.classList.contains("gatesym") && e.classList.contains("dim") ? 3 : 0;
+    const els = Array.from(mc.querySelectorAll(
+      ".gatesym, .jielab, .citylab, .riverlab, .axislab, .guolab, .pooletlab"));
+    els.forEach(e => { e.style.display = ""; });
+    const placed = [];
+    els.map(e => ({ e, p: pri(e), r: e.getBoundingClientRect() }))
+      .filter(o => o.r.width > 0)
+      .sort((a, b) => a.p - b.p)
+      .forEach(o => {
+        const r = o.r, g = 2;
+        const hit = placed.some(p => r.left < p.right + g && r.right > p.left - g
+                                     && r.top < p.bottom + g && r.bottom > p.top - g);
+        if (hit) o.e.style.display = "none";
+        else placed.push(r);
+      });
   }
 
   /* ── 城市骨架（城垣层） ── */
@@ -137,6 +202,7 @@ const MHMAP = (() => {
         interactive: false,
       }).addTo(layers.place);
     });
+    declutterLabels();
   }
 
   /* ── 分层开关 ── */
@@ -145,6 +211,7 @@ const MHMAP = (() => {
     if (!map || !layers[key]) return;
     if (on) map.addLayer(layers[key]);
     else map.removeLayer(layers[key]);
+    declutterLabels();
   }
 
   /* ── 选中 / 高亮 / 飞行 ── */
@@ -180,12 +247,15 @@ const MHMAP = (() => {
 
   function fitAll() {
     if (!map) return;
-    map.fitBounds(L.latLngBounds(ll([-2300, -1000]), ll([10100, 5000])), { padding: [20, 20] });
+    /* 全图 = 外城 + 四河出城段；同样避开界面遮挡区 */
+    map.fitBounds(L.latLngBounds(ll([-2300, -1000]), ll([10100, 5000])),
+      Object.assign({ animate: true, duration: .8 }, uiInsets()));
   }
 
   function home() {
     if (!map) return;
-    map.flyTo(ll(MH_CONF.homeView.center), MH_CONF.homeView.zoom, { duration: .8 });
+    if (!homeView) { fitHome(true); return; }
+    map.flyTo(homeView.center, homeView.zoom, { duration: .8 });
   }
 
   return {
