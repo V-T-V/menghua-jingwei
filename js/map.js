@@ -35,9 +35,9 @@ const MHMAP = (() => {
     map.on("zoomstart movestart", () => { if (!fitting) userMoved = true; });
     /* 避让在移动结束后跑（缩放结束必伴随 moveend）：遮挡集含已开面板与随视图移动的标签边线，平移后也会变 */
     map.on("moveend", declutterLabels);
-    /* 面板开合不触发 moveend，但它是遮挡物——class 一变（滑入 .28s 后）重排一次 */
+    /* 面板开合不触发 moveend，但它是遮挡物——class 一变即按面板终位重排（面板量布局盒，见 declutterLabels） */
     const pn0 = document.getElementById("panel");
-    if (pn0) new MutationObserver(() => setTimeout(declutterLabels, 320))
+    if (pn0) new MutationObserver(declutterLabels)
       .observe(pn0, { attributes: true, attributeFilter: ["class"] });
     map.on("resize", () => {
       if (userMoved || !map) return;
@@ -119,6 +119,14 @@ const MHMAP = (() => {
   /* ── 标签避让：按优先级贪心放置，与已放者相交即隐藏（缩放结束后跑一次） ──
      优先级：城名/水名/主城门（常显）> 选中街市 > 街市名 > 次要门（角门子等）。
      全城取景后大内三门（左掖/宣德/右掖）相距仅 47px、旧城东北街市点成簇，不避让即互压 */
+  /* 文字盒 = 边框盒去内边距与边线。不按面积比例判遮挡：同款标签「河內」只被面板压去三成面积，「內」字却少了三分之一（汉志实测）；
+     只压到内边距的留着 */
+  function textBox(el){
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el), n = s => parseFloat(s) || 0;
+    const l = n(cs.paddingLeft) + n(cs.borderLeftWidth), t = n(cs.paddingTop) + n(cs.borderTopWidth);
+    const rr = n(cs.paddingRight) + n(cs.borderRightWidth), b = n(cs.paddingBottom) + n(cs.borderBottomWidth);
+    return { left: r.left + l, top: r.top + t, right: r.right - rr, bottom: r.bottom - b };
+  }
   function declutterLabels() {
     if (!map) return;
     const mc = map.getContainer();
@@ -128,12 +136,18 @@ const MHMAP = (() => {
     const els = Array.from(mc.querySelectorAll(
       ".gatesym, .jielab, .citylab, .riverlab, .axislab, .guolab, .pooletlab"));
     els.forEach(e => { e.style.display = ""; });
-    /* 界面遮挡物（左栏/页签/检索框/底栏/图例/循读栏/已开面板）：标签被遮住大半（面积 >35%）才整条隐去，
-       只缺一角的留着——墙名压着面板边线时仍可读；原先界面不算遮挡，锚点落在边线附近的标签被切掉半截 */
-    const obst = ["#rail", "#modes", "#searchwrap", "#fbar", "#layerbox", "#readerbar:not(.hidden)", "#panel.open"]
+    /* 界面遮挡物（左栏/页签/检索框/底栏/图例/循读栏/已开面板）：探进文字盒超过 2px 才整条隐去，只压到内边距的留着。
+       原先界面不算遮挡，锚点落在边线附近的标签被切掉半截 */
+    const obst = ["#rail", "#modes", "#searchwrap", "#fbar", "#layerbox", "#readerbar:not(.hidden)"]
       .map(s => document.querySelector(s))
       .filter(e => e && e.getBoundingClientRect().width > 0)
       .map(e => e.getBoundingClientRect());
+    /* 已开面板量布局盒（offsetLeft / offsetWidth，与 viewInsets 同法），不量 getBoundingClientRect：滑入是 transform 过渡，
+       开屏负载重时会拖过 1 秒——「class 变化后等一拍再排」与飞行收尾的 moveend 都可能落在滑入途中，量到的是途中的矩形，
+       终位之下的标签没隐去、此后再无人排（寰宇 5 次漏 3 次、伽蓝降速 6 次漏 6 次）。布局盒不受变换影响 */
+    const pn = document.getElementById("panel");   // fixed 定位：offsetParent 为 null，offset 即视口坐标（页面不滚动）
+    if (pn && pn.classList.contains("open"))
+      obst.push({ left: pn.offsetLeft, top: pn.offsetTop, right: pn.offsetLeft + pn.offsetWidth, bottom: pn.offsetTop + pn.offsetHeight });
     const placed = [];
     els.map(e => ({ e, p: pri(e), r: e.getBoundingClientRect() }))
       .filter(o => o.r.width > 0)
@@ -142,11 +156,9 @@ const MHMAP = (() => {
         const r = o.r, g = 2;
         const hit = placed.some(p => r.left < p.right + g && r.right > p.left - g
                                      && r.top < p.bottom + g && r.bottom > p.top - g);
-        const buried = obst.some(p => {
-          const w = Math.min(r.right, p.right) - Math.max(r.left, p.left);
-          const h = Math.min(r.bottom, p.bottom) - Math.max(r.top, p.top);
-          return w > 0 && h > 0 && w * h > r.width * r.height * .35;
-        });
+        const c = textBox(o.e);
+        const buried = obst.some(p => Math.min(c.right, p.right) - Math.max(c.left, p.left) > 2
+                                  && Math.min(c.bottom, p.bottom) - Math.max(c.top, p.top) > 2);
         if (hit || buried) o.e.style.display = "none";
         else placed.push(r);
       });

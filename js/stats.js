@@ -42,7 +42,7 @@ const MHSTATS = (() => {
   function loadScript(src) {
     return new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = src + "?v=7";
+      s.src = src + "?v=8";
       s.onload = ok;
       s.onerror = () => bad(new Error(src + " 加载失败"));
       document.head.appendChild(s);
