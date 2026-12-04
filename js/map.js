@@ -39,6 +39,9 @@ const MHMAP = (() => {
     const pn0 = document.getElementById("panel");
     if (pn0) new MutationObserver(declutterLabels)
       .observe(pn0, { attributes: true, attributeFilter: ["class"] });
+    /* 手机纲目抽屉开合同理：body.rail-open 一变即排一次（收起那一拍抽屉还在原位，隐着的照旧），滑动 300ms 收尾再排一次 */
+    new MutationObserver(() => { declutterLabels(); setTimeout(declutterLabels, 330); })
+      .observe(document.body, { attributes: true, attributeFilter: ["class"] });
     map.on("resize", () => {
       if (userMoved || !map) return;
       clearTimeout(resizeTimer);
@@ -68,9 +71,15 @@ const MHMAP = (() => {
      窄屏面板若在底部成抽屉（布局盒上缘落在容器下段）→ 让下；否则是右侧卷宗 → 让右。面板横跨整幅时无可让之位，不让。 */
   function viewInsets(open) {
     const sz = map.getSize(), ins = { l: 24, t: 92, r: 12, b: 50 };
-    const rr = document.getElementById("rail");
-    if (rr && rr.getBoundingClientRect().width > 0) ins.l = Math.max(ins.l, rr.getBoundingClientRect().right + 24);
-    const pn = document.getElementById("panel");
+    const rr = document.getElementById("rail"), pn = document.getElementById("panel");
+    const tg = document.getElementById("railtoggle");
+    /* 手机抽屉态（「纲目」按钮显示着）：面板开着、随后必开，或抽屉正拉着（取景由抽屉里的点击触发，面板随即开、抽屉即收）——只留基础留白；
+       平时只让「纲目」按钮。不按拉开的抽屉 / 挪到抽屉右沿的按钮量：取景那一拍它们随即退场，按它们让位，关面板后目标偏到一侧
+       （寰宇实测：留白 282px，一道的州印挤在右侧 96px 窄带里）。屏外的左栏不能量矩形：宽度照旧 >0，滑动途中还量到半截 */
+    if (tg && getComputedStyle(tg).display !== "none") {
+      if (open === true || pn.classList.contains("open") || document.body.classList.contains("rail-open")) { /* 不让 */ }
+      else ins.l = Math.max(ins.l, tg.getBoundingClientRect().right + 12);
+    } else if (rr && rr.getBoundingClientRect().width > 0) ins.l = Math.max(ins.l, rr.getBoundingClientRect().right + 24);
     /* 显示与否看 getClientRects（display:none 即 0）——fixed 定位的元素 offsetParent 恒为 null，拿它判断会把面板整段跳过 */
     if (pn && pn.getClientRects().length && (open === true || pn.classList.contains("open"))){
       /* 抽屉还是卷宗看布局盒上缘：抽屉贴底（上缘落在容器下段），卷宗自顶栏下沿起。不能问计算样式 top 是否为 auto——
@@ -138,7 +147,7 @@ const MHMAP = (() => {
     els.forEach(e => { e.style.display = ""; });
     /* 界面遮挡物（左栏/页签/检索框/底栏/图例/循读栏/已开面板）：探进文字盒超过 2px 才整条隐去，只压到内边距的留着。
        原先界面不算遮挡，锚点落在边线附近的标签被切掉半截 */
-    const obst = ["#rail", "#modes", "#searchwrap", "#fbar", "#layerbox", "#readerbar:not(.hidden)", "#map .leaflet-control-zoom"]
+    const obst = ["#rail", "#railtoggle", "#modes", "#searchwrap", "#fbar", "#layerbox", "#readerbar:not(.hidden)", "#map .leaflet-control-zoom"]
       .map(s => document.querySelector(s))
       .filter(e => e && e.getBoundingClientRect().width > 0)
       .map(e => e.getBoundingClientRect());

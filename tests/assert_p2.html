@@ -15,8 +15,8 @@ li{list-style:none;margin:4px 0}
 <h2>P2 断言 · 梦华经纬（桥数据 · 前端挂接 · 导出同口径 · SW 键对齐）</h2>
 <ul id="out"></ul>
 <div id="stage"><iframe id="fr" width="900" height="700"></iframe></div>
-<script src="../data/site_data.js?v=9"></script>
-<script src="../data/stats.js?v=9"></script>
+<script src="../data/site_data.js?v=10"></script>
+<script src="../data/stats.js?v=10"></script>
 <script>
 const out = document.getElementById("out");
 let n = 0, bad = 0;
@@ -35,7 +35,7 @@ async function run() {
   /* ── 桥数据文件在位且可解析（同源 fetch，非 script 标签——避免解析失败静默） ── */
   let hy = null, ly = null;
   try {
-    const t = await (await fetch("../data/xref_hy.js?v=9")).text();
+    const t = await (await fetch("../data/xref_hy.js?v=10")).text();
     const head = "window.MH_XREF_HY = ";
     hy = JSON.parse(t.slice(t.indexOf(head) + head.length).trim().replace(/;$/, ""));
   } catch (e) {}
@@ -49,7 +49,7 @@ async function run() {
     assert(hy.rows.some(r => r.name === "夷門"), "夷門对照在列（大梁十二門 ↔ 夷門山倉）");
   }
   try {
-    const t = await (await fetch("../data/xref_ly.js?v=9")).text();
+    const t = await (await fetch("../data/xref_ly.js?v=10")).text();
     const head = "window.MH_XREF_LY = ";
     ly = JSON.parse(t.slice(t.indexOf(head) + head.length).trim().replace(/;$/, ""));
   } catch (e) {}
@@ -110,7 +110,7 @@ async function run() {
   }
 
   /* ── SW 预存键与页面请求键（含 ?v=）逐字对齐（METHOD 增补：差一个 query 即不中） ── */
-  const sw = await (await fetch("../sw.js?v=9")).text();
+  const sw = await (await fetch("../sw.js?v=10")).text();
   const mver = sw.match(/VERSION = "v(\d+)"/);
   assert(!!mver, "sw.js VERSION 常量在位");
   if (mver) {
